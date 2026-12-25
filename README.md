@@ -1,6 +1,6 @@
 # Sweety Blood Glucose Tracker
 
-Sweety is a blood glucose tracker built with Node.js, Express and PostgreSQL. The API currently supports registration and sign-in.
+Sweety is a blood glucose tracker built with Node.js, Express and PostgreSQL. Sign in to log up to four readings a day and review or edit your own history.
 
 ## Run the API locally
 
@@ -38,8 +38,36 @@ Send JSON to the registration and login endpoints. Keep the login cookie for sub
 | GET | `/api/auth/me` | Session cookie | 200 with the signed-in user's profile |
 | POST | `/api/auth/logout` | Session cookie | 204 and the cookie is cleared |
 
+## Glucose readings
+
+All reading endpoints use the signed-in user's session. Send the date, time slot and numeric value in mg/dl as JSON. For example, a reading after lunch looks like this.
+
+```json
+{
+  "date": "2025-01-15",
+  "timeSlot": "after_lunch",
+  "value": 128
+}
+```
+
+| Method | Path | Behaviour |
+| --- | --- | --- |
+| POST | `/api/readings` | Create a reading and return it with its ID (201) |
+| GET | `/api/readings` | List readings by newest date, then in meal order (200) |
+| GET | `/api/readings?date=2025-01-15` | List readings for one day, or an empty array (200) |
+| GET | `/api/readings/:id` | Retrieve one reading (200) |
+| PUT | `/api/readings/:id` | Replace all three fields (200) |
+| PATCH | `/api/readings/:id` | Update only the fields provided (200) |
+| DELETE | `/api/readings/:id` | Delete a reading and free its slot (204) |
+
+The API returns one entry under `reading` or an array under `readings`. Errors include an `error` message. Invalid input returns 400, missing sessions return 401, missing or inaccessible IDs return 404 and slot conflicts return 409.
+
+Run `node --test test/readings.test.js` from `server` to test the reading endpoints.
+
 ## Notes
 
+- Dates use `YYYY-MM-DD`. The API uses India time (`Asia/Kolkata`) to reject future dates. Values must be whole numbers from 40 through 600 mg/dl.
+- Each day allows one entry per slot in this order — `morning_fasting`, `after_breakfast`, `after_lunch`, `after_dinner`. PostgreSQL enforces uniqueness per user, date and slot even when two requests arrive together.
 - Email matching is case-insensitive. Passwords require at least 8 characters and at most 72 UTF-8 bytes. The API uses bcrypt with a cost of 12.
 - The session expires after 8 hours. The browser gets an HttpOnly cookie and PostgreSQL keeps a digest of the token. Logging out revokes that session.
 - For local browser development, proxy `/api` to `http://127.0.0.1:5000` and use relative API paths so the cookie stays on the same site. Set `CLIENT_ORIGIN` to the frontend origin, which defaults to `http://localhost:5173`.

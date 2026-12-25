@@ -2,6 +2,7 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const express = require('express');
 const createAuthRouter = require('./auth/routes');
+const createReadingsRouter = require('./readings/routes');
 
 function createApp({ db, clientOrigin = 'http://localhost:5173' }) {
   const app = express();
@@ -23,6 +24,7 @@ function createApp({ db, clientOrigin = 'http://localhost:5173' }) {
   });
 
   app.use('/api/auth', createAuthRouter(db));
+  app.use('/api/readings', createReadingsRouter(db));
 
   app.get('/api/health', async (req, res) => {
     try {
