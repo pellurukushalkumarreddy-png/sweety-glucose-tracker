@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState } from 'react';
+import { Coffee, Moon, Sun, Sunrise, X } from 'lucide-react';
+import { firstOpenSlot, formatDate, readingError, slots, today } from './readings';
+
+const icons = { morning_fasting: Sunrise, after_breakfast: Coffee, after_lunch: Sun, after_dinner: Moon };
+
+export function SlotIcon({ slot }) {
+  const Icon = icons[slot];
+  return <span className={'slot-icon ' + slot}><Icon /></span>;
+}
+
+export function ReadingForm({ initial, readings, onSave, onClose, busy, serverError, maxDate = today() }) {
+  const [date, setDate] = useState(initial.date);
+  const [timeSlot, setSlot] = useState(initial.timeSlot || firstOpenSlot(readings, initial.date));
+  const [value, setValue] = useState(String(initial.value ?? ''));
+  const [submitted, setSubmitted] = useState(false);
+  const problem = readingError({ date, timeSlot, value, id: initial.id }, readings, maxDate);
+  const dayFull = readings.filter(r => r.date === date && r.id !== initial.id).length >= 4;
+  const error = ((submitted || dayFull) && problem) || serverError;
+
+  function submit(event) {
+    event.preventDefault();
+    setSubmitted(true);
+    if (!problem && !busy) onSave({ date, timeSlot, value: Number(value) });
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <label>Date
+        <input type="date" required value={date} max={maxDate} min="0001-01-01"
+          onChange={event => setDate(event.target.value)} />
+      </label>
+      <fieldset>
+        <legend>Time slot</legend>
+        <div className="slot-picker">
+          {Object.entries(slots).map(([key, label]) => (
+            <label key={key}>
+              <input type="radio" name="slot" value={key} checked={timeSlot === key} onChange={() => setSlot(key)} />
+              <SlotIcon slot={key} />{label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div>
+        <label htmlFor="glucose">Blood glucose</label>
+        <div className="value-field">
+          <input id="glucose" value={value} placeholder="Enter a value" inputMode="numeric"
+            aria-describedby="limits" onChange={e => setValue(e.target.value)} required />
+          <span>mg/dL</span>
+        </div>
+        <small id="limits">Enter a whole number from 40 to 600.</small>
+      </div>
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="actions">
+        <button type="button" className="secondary" onClick={onClose} disabled={busy}>Cancel</button>
+        <button type="submit" className="primary" disabled={busy}>
+          {busy ? 'Saving…' : initial.id ? 'Save changes' : 'Save reading'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function ReadingDialog({ action, initial, readings, onSubmit, onClose }) {
+  const ref = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const removing = action === 'delete';
+
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    if (!removing) dialog.querySelector('#glucose').select();
+    return () => dialog.close();
+  }, [removing]);
+
+  async function submit(fields) {
+    setBusy(true);
+    setError('');
+    try {
+      await onSubmit(fields);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <dialog ref={ref} aria-labelledby="dialog-title" onCancel={event => {
+      event.preventDefault();
+      if (!busy) onClose();
+    }}>
+      <div className="section-heading">
+        <h2 id="dialog-title">{removing ? 'Delete reading?' : initial.id ? 'Edit reading' : 'Add reading'}</h2>
+        <button aria-label="Close" className="icon-button" disabled={busy} onClick={onClose}><X /></button>
+      </div>
+      {removing ? (
+        <>
+          <p>Remove the {slots[initial.timeSlot].toLowerCase()} reading of <b>{initial.value} mg/dL</b> for {formatDate(initial.date)}? This cannot be undone.</p>
+          {error && <p role="alert" className="error">{error}</p>}
+          <div className="actions">
+            <button className="secondary" disabled={busy} onClick={onClose}>Cancel</button>
+            <button className="danger" disabled={busy} onClick={() => submit()}>
+              {busy ? 'Deleting…' : 'Delete reading'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <ReadingForm initial={initial} readings={readings} busy={busy} serverError={error}
+          onSave={submit} onClose={onClose} />
+      )}
+    </dialog>
+  );
+}
