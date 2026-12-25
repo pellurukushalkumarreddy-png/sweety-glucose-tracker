@@ -1,6 +1,6 @@
 # Sweety Blood Glucose Tracker
 
-Sweety is a blood glucose tracker built with Node.js, Express and PostgreSQL. Sign in to log up to four readings a day and review or edit your own history.
+Sweety is a blood glucose tracker built with Node.js, Express and PostgreSQL. Sign in to log up to four readings a day, edit your history and compare daily and monthly summaries.
 
 ## Run the API locally
 
@@ -26,6 +26,12 @@ npm.cmd start
 Open [the health endpoint](http://127.0.0.1:5000/api/health) to verify the connection. Use `npm.cmd run dev` to restart the API when a source file changes. On macOS or Linux use `npm` in place of `npm.cmd`.
 
 The database tests require a local `sweety_db`. They use synthetic accounts and roll back each transaction. To run the authentication tests separately, use `node --test test/auth.test.js` from `server`.
+
+## Try the demo
+
+After database setup, run `npm.cmd run db:seed` from `server`. This optional command creates `demo@sweety.test` and prints a randomly generated password once. Save it privately before closing the terminal. The script skips an existing account with that email and leaves its password and readings unchanged.
+
+The demo includes 138 synthetic readings across 35 days. It leaves the after-lunch and after-dinner slots open on the day you run the script. Pick that date to see populated daily, month-to-date and previous-month reports.
 
 ## Authentication
 
@@ -63,6 +69,22 @@ All reading endpoints use the signed-in user's session. Send the date, time slot
 The API returns one entry under `reading` or an array under `readings`. Errors include an `error` message. Invalid input returns 400, missing sessions return 401, missing or inaccessible IDs return 404 and slot conflicts return 409.
 
 Run `node --test test/readings.test.js` from `server` to test the reading endpoints.
+
+## Reports
+
+Use the login cookie and pass `date=YYYY-MM-DD`. When omitted, the date defaults to today in India. The ranges below include both endpoints.
+
+| GET endpoint | Period for 15 October 2026 |
+| --- | --- |
+| `/api/reports/daily?date=2026-10-15` | 15 October, with individual readings in meal order |
+| `/api/reports/month-to-date?date=2026-10-15` | 1–15 October |
+| `/api/reports/monthly?date=2026-10-15` | 1–30 September, the entire previous calendar month |
+
+Individual endpoints return a `report` object. To load all three at once, call `GET /api/reports?date=2026-10-15` and read `reports.daily`, `reports.monthToDate` and `reports.monthly`.
+
+Each summary includes `startDate`, `endDate`, `count`, `lowest`, `highest` and `average`. The average uses every reading in the period and is rounded once to one decimal place. Daily summaries also contain a `readings` array. Empty periods return a count of zero, null statistics and a friendly `message`.
+
+Use `node --test test/reports.test.js test/seed.test.js` from `server` to check the reports and demo setup.
 
 ## Notes
 

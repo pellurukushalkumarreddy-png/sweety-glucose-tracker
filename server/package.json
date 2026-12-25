@@ -8,7 +8,8 @@
     "dev": "node --watch src/server.js",
     "test": "node --test",
     "db:check": "node src/scripts/check-db.js",
-    "db:setup": "node src/scripts/setup-db.js"
+    "db:setup": "node src/scripts/setup-db.js",
+    "db:seed": "node src/scripts/seed-demo.js"
   },
   "keywords": [],
   "author": "",
