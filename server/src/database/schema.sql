@@ -10,6 +10,15 @@ CREATE TABLE IF NOT EXISTS users (
 -- Preserve the original spelling while rejecting emails that differ only by case.
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_idx ON users (LOWER(email));
 
+-- The browser holds the session token. PostgreSQL stores only its digest.
+CREATE TABLE IF NOT EXISTS user_sessions (
+    token_hash BYTEA PRIMARY KEY CHECK (octet_length(token_hash) = 32),
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS user_sessions_expiry_idx ON user_sessions (expires_at);
+
 CREATE TABLE IF NOT EXISTS glucose_readings (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id),

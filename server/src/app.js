@@ -1,14 +1,30 @@
 const cors = require('cors');
+const cookieParser = require('cookie-parser');
 const express = require('express');
+const createAuthRouter = require('./auth/routes');
 
 function createApp({ db, clientOrigin = 'http://localhost:5173' }) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(cors({ origin: [clientOrigin] }));
+  app.use(cors({ origin: [clientOrigin], credentials: true }));
+  app.use(cookieParser());
   app.use(express.json());
 
-  app.get('/api/health', async (req, res) => {
+  app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
+    // Check browser writes on the server as well as limiting CORS responses.
+    const origin = req.get('Origin');
+    const sameOrigin = `${req.protocol}://${req.get('Host')}`;
+    const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+    if (isWrite && origin && origin !== clientOrigin && origin !== sameOrigin) {
+      return res.status(403).json({ error: 'Request origin is not allowed.' });
+    }
+    next();
+  });
+
+  app.use('/api/auth', createAuthRouter(db));
+
+  app.get('/api/health', async (req, res) => {
     try {
       await db.query('SELECT 1');
     } catch {
