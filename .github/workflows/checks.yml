@@ -1,0 +1,48 @@
+name: Sweety checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26'
+          package-manager-cache: false
+
+      - name: Test and build React
+        working-directory: client
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Install API dependencies
+        working-directory: server
+        run: npm ci
+
+      - name: Test the API with a temporary local database
+        working-directory: server
+        run: |
+          # The database tests require a loopback connection to sweety_db.
+          sudo systemctl start postgresql
+          PGPASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$PGPASSWORD"
+          sudo -u postgres psql --set ON_ERROR_STOP=on -c "CREATE ROLE sweety_app LOGIN PASSWORD '$PGPASSWORD'"
+          sudo -u postgres createdb --owner=sweety_app sweety_db
+          export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=sweety_app PGDATABASE=sweety_db PGPASSWORD
+          npm run db:setup
+          npm test
