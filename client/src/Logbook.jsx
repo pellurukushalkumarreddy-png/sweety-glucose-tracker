@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { SlotIcon } from './ReadingDialog';
-import { formatDate, slots } from './readings';
+import { formatDate, slots, today } from './readings';
 
 function RowActions({ reading, open }) {
   const details = `${slots[reading.timeSlot]} on ${formatDate(reading.date)}`;
@@ -46,9 +46,8 @@ export function DailyReadings({ report, open }) {
 
 const pageSize = 12;
 
-export default function Logbook({ readings, open }) {
-  const [slot, setSlot] = useState('');
-  const [date, setDate] = useState('');
+export default function Logbook({ readings, open, filters, setFilters }) {
+  const { date, slot } = filters;
   const [page, setPage] = useState(0);
   const filtered = readings.filter(r => (!slot || r.timeSlot === slot) && (!date || r.date === date));
   const last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
@@ -60,14 +59,14 @@ export default function Logbook({ readings, open }) {
       <div className="section-heading">
         <h2>{filtered.length} {filtered.length === 1 ? 'reading' : 'readings'}</h2>
         <div className="filters">
-          <input type="date" aria-label="Filter by date" value={date}
-            onChange={e => { setDate(e.target.value); setPage(0); }} />
-          <select aria-label="Filter by time slot" value={slot} onChange={e => { setSlot(e.target.value); setPage(0); }}>
+          <input type="date" aria-label="Filter by date" max={today()} value={date}
+            onChange={e => { setFilters({ date: e.target.value, slot }); setPage(0); }} />
+          <select aria-label="Filter by time slot" value={slot} onChange={e => { setFilters({ date, slot: e.target.value }); setPage(0); }}>
             <option value="">All time slots</option>
             {Object.entries(slots).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
           </select>
           {(date || slot) && <button className="text-button"
-            onClick={() => { setSlot(''); setDate(''); setPage(0); }}>Clear filters</button>}
+            onClick={() => { setFilters({ date: '', slot: '' }); setPage(0); }}>Clear filters</button>}
         </div>
       </div>
       {!filtered.length ? (

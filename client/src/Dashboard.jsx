@@ -73,6 +73,10 @@ export default function Dashboard({ user, onExit }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
+  const [filters, setFilters] = useState({ date: '', slot: '' });
+  const [overviewChart, setOverviewChart] = useState({ range: 'week', slot: '' });
+  const [reportChart, setReportChart] = useState({ range: 'monthToDate', slot: '' });
+
   function selectDate(next) {
     setSelected(next === current ? '' : next);
   }
@@ -95,7 +99,7 @@ export default function Dashboard({ user, onExit }) {
   useEffect(() => {
     let cancelled = false;
     setError('');
-    Promise.all([api('/reports?date=' + date), api('/readings')])
+    Promise.all([api('/reports?date=' + date, 'GET', undefined, user.id), api('/readings', 'GET', undefined, user.id)])
       .then(([summary, history]) => {
         if (!cancelled) setData({ date, reports: summary.reports, readings: history.readings });
       })
@@ -106,7 +110,7 @@ export default function Dashboard({ user, onExit }) {
       });
     // Ignore a slow response for a previously selected day.
     return () => { cancelled = true; };
-  }, [date, revision, onExit]);
+  }, [date, revision, onExit, user.id]);
 
   function open(action, initial) {
     setDialog({ action, initial });
@@ -117,7 +121,7 @@ export default function Dashboard({ user, onExit }) {
     const url = initial.id ? '/readings/' + initial.id : '/readings';
     const methods = { add: 'POST', edit: 'PUT', delete: 'DELETE' };
     try {
-      await api(url, methods[action], fields);
+      await api(url, methods[action], fields, user.id);
       setDialog(null);
       if (fields && page !== 'Logbook') selectDate(fields.date);
       setMessage({ add: 'Reading added', edit: 'Reading updated', delete: 'Reading deleted' }[action]);
@@ -131,9 +135,10 @@ export default function Dashboard({ user, onExit }) {
 
   async function logout() {
     try {
-      await api('/auth/logout', 'POST');
+      await api('/auth/logout', 'POST', undefined, user.id);
       onExit();
-    } catch {
+    } catch (err) {
+      if (err.status === 401) return onExit(err.message);
       setError('Unable to sign out. Check your connection and try again.');
     }
   }
@@ -148,7 +153,9 @@ export default function Dashboard({ user, onExit }) {
           <h1>{page === 'Overview' ? `Hello, ${firstName}` : page}</h1>
           {page !== 'Logbook' && <DatePicker date={date} max={current} onChange={selectDate} />}
           <button className="primary" disabled={!ready}
-            onClick={() => open('add', { date: page === 'Logbook' ? current : date })}>
+            onClick={() => open('add', page === 'Logbook'
+              ? { date: filters.date || current, timeSlot: filters.slot }
+              : { date })}>
             <Plus />Add reading
           </button>
         </div>
@@ -157,11 +164,11 @@ export default function Dashboard({ user, onExit }) {
         ) : !ready ? (
           <p className="loading" role="status">Loading readings…</p>
         ) : page === 'Overview' ? (
-          <Overview {...data} open={open} />
+          <Overview {...data} open={open} chart={overviewChart} setChart={setOverviewChart} />
         ) : page === 'Logbook' ? (
-          <Logbook readings={data.readings} open={open} />
+          <Logbook readings={data.readings} open={open} filters={filters} setFilters={setFilters} />
         ) : (
-          <Reports {...data} open={open} />
+          <Reports {...data} open={open} chart={reportChart} setChart={setReportChart} />
         )}
       </main>
       {dialog && <ReadingDialog {...dialog} readings={data.readings} onSubmit={save} onClose={() => setDialog(null)} />}

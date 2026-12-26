@@ -96,9 +96,8 @@ function Chart({ days, slot }) {
   );
 }
 
-export default function Trend({ reports, readings, defaultRange = 'week' }) {
-  const [range, setRange] = useState(defaultRange);
-  const [slot, setSlot] = useState('');
+export default function Trend({ reports, readings, chart, setChart }) {
+  const { range, slot } = chart;
   const days = chartDays(reports, readings, range, slot);
   return (
     <section className="panel trend">
@@ -106,12 +105,12 @@ export default function Trend({ reports, readings, defaultRange = 'week' }) {
         <h2>Glucose trend</h2>
         <div className="segmented" role="group" aria-label="Chart period">
           {Object.entries(ranges).map(([key, label]) =>
-            <button key={key} aria-pressed={range === key} onClick={() => setRange(key)}>{label}</button>
+            <button key={key} aria-pressed={range === key} onClick={() => setChart({ range: key, slot })}>{label}</button>
           )}
         </div>
       </div>
       <div className="legend">
-        <select aria-label="Chart time slot" value={slot} onChange={e => setSlot(e.target.value)}>
+        <select aria-label="Chart time slot" value={slot} onChange={e => setChart({ range, slot: e.target.value })}>
           <option value="">Daily average</option>
           {Object.entries(slots).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>

@@ -1,10 +1,13 @@
-export async function api(path, method = 'GET', data) {
+export async function api(path, method = 'GET', data, account) {
   let response;
   try {
     response = await fetch('/api' + path, {
       method,
       credentials: 'same-origin',
-      headers: data ? { 'Content-Type': 'application/json' } : {},
+      headers: {
+        ...(data ? { 'Content-Type': 'application/json' } : {}),
+        ...(account ? { 'X-Sweety-Account': String(account) } : {}),
+      },
       body: data ? JSON.stringify(data) : undefined,
     });
   } catch {

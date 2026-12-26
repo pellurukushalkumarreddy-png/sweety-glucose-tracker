@@ -12,7 +12,7 @@ function Extremes({ report }) {
   );
 }
 
-export function Overview({ reports, readings, open }) {
+export function Overview({ reports, readings, open, chart, setChart }) {
   const day = reports.daily;
   return (
     <>
@@ -33,7 +33,7 @@ export function Overview({ reports, readings, open }) {
         </section>
         <DailyReadings report={day} open={open} />
       </div>
-      <Trend reports={reports} readings={readings} />
+      <Trend reports={reports} readings={readings} chart={chart} setChart={setChart} />
     </>
   );
 }
@@ -61,7 +61,7 @@ function Summary({ label, Icon, report }) {
   );
 }
 
-export function Reports({ reports, readings, open }) {
+export function Reports({ reports, readings, open, chart, setChart }) {
   return (
     <>
       <div className="reports-grid">
@@ -71,7 +71,7 @@ export function Reports({ reports, readings, open }) {
       </div>
       <div className="overview-grid report-details">
         <DailyReadings report={reports.daily} open={open} />
-        <Trend reports={reports} readings={readings} defaultRange="monthToDate" />
+        <Trend reports={reports} readings={readings} chart={chart} setChart={setChart} />
       </div>
     </>
   );

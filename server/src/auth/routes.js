@@ -78,7 +78,7 @@ function createAuthRouter(db) {
     res.json({ user: req.user });
   });
 
-  router.post('/logout', async (req, res) => {
+  router.post('/logout', requireUser(db), async (req, res) => {
     await endSession(db, req, res);
     res.status(204).end();
   });

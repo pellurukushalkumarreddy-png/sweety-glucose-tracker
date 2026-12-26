@@ -12,11 +12,12 @@ function apiTest(name, run) {
     await once(server, 'listening');
     const base = `http://127.0.0.1:${server.address().port}/api`;
 
-    async function request(path, { method = 'GET', body, cookie, origin } = {}) {
+    async function request(path, { method = 'GET', body, cookie, origin, account } = {}) {
       const headers = {};
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       if (cookie) headers.Cookie = cookie;
       if (origin) headers.Origin = origin;
+      if (account) headers['X-Sweety-Account'] = String(account);
       const response = await fetch(base + path, { method, headers, body: JSON.stringify(body) });
       const setCookie = response.headers.get('set-cookie');
       return {

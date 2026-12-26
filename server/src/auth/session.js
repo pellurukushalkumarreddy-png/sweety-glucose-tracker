@@ -46,11 +46,16 @@ function requireUser(db) {
         [hash]
       );
       if (rows.length) {
+        // A shared browser cookie may have switched while an older tab was open.
+        // The header is a precondition only. It never grants access to an account.
+        const expected = req.get('X-Sweety-Account');
+        if (expected !== undefined && expected !== String(rows[0].id)) {
+          return res.status(401).json({ error: 'Your session changed. Please sign in again.' });
+        }
         req.user = rows[0];
         return next();
       }
     }
-    res.clearCookie(COOKIE, options(req));
     res.status(401).json({ error: 'Please sign in.' });
   };
 }
