@@ -1,5 +1,6 @@
 const { Router } = require('express');
-const { requireUser } = require('../auth/session');
+const { cachedReports } = require('./cache');
+const { requireUser, requirePatient } = require('../auth/session');
 const { today, dateError } = require('../dates');
 const { slots } = require('../readings/validation');
 
@@ -26,35 +27,46 @@ const reportQuery = `
          json_agg(
            json_build_object('id', r.id, 'date', r.reading_date,
                              'timeSlot', r.time_slot, 'value', r.glucose_value)
-           ORDER BY array_position($3::varchar[], r.time_slot)
-         ) FILTER (WHERE p.period = 'daily' AND r.id IS NOT NULL) AS readings
+           ORDER BY r.reading_date, array_position($3::varchar[], r.time_slot)
+         ) FILTER (WHERE r.id IS NOT NULL) AS readings
     FROM periods p
     LEFT JOIN glucose_readings r
       ON r.user_id = $1 AND r.reading_date BETWEEN p.start_date AND p.end_date
-   WHERE $4::text IS NULL OR p.period = $4
    GROUP BY p.period, p.start_date, p.end_date
 `;
 
-function createReportsRouter(db) {
-  const router = Router();
-  router.use(requireUser(db));
+async function sendReport(db, cache, req, res, patientId, requestedPeriod) {
+  const { date = today() } = req.query;
+  const error = dateError(date);
+  if (error) return res.status(400).json({ error });
 
-  function reportHandler(requestedPeriod) {
-    return async (req, res) => {
-      const { date = today() } = req.query;
-      const error = dateError(date);
-      if (error) return res.status(400).json({ error });
-
-      const { rows } = await db.query(reportQuery, [req.user.id, date, slots, requestedPeriod]);
-      const reports = {};
-      for (const { period, readings, ...summary } of rows) {
-        if (period === 'daily') summary.readings = readings ?? [];
-        if (summary.count === 0) summary.message = 'No readings recorded for this period yet.';
-        reports[period] = summary;
+  const bundle = await cachedReports(db, cache, patientId, date, async () => {
+    const { rows } = await db.query(reportQuery, [patientId, date, slots]);
+    const reports = {};
+    const trend = [];
+    for (const { period, readings, ...summary } of rows) {
+      if (period === 'daily') summary.readings = readings ?? [];
+      else if (readings) {
+        // Two non-overlapping calendar periods also cover the seven-day chart.
+        for (const { date, timeSlot, value } of readings) trend.push({ date, timeSlot, value });
       }
-      if (requestedPeriod) return res.json({ report: reports[requestedPeriod] });
-      res.json({ date, reports });
-    };
+      if (summary.count === 0) summary.message = 'No readings recorded for this period yet.';
+      reports[period] = summary;
+    }
+    return { date, reports, trend };
+  });
+
+  if (requestedPeriod) return res.json({ report: bundle.reports[requestedPeriod] });
+  if (req.query.trend === '1') return res.json(bundle);
+  res.json({ date, reports: bundle.reports });
+}
+
+function createReportsRouter(db, cache) {
+  const router = Router();
+  router.use(requireUser(db), requirePatient);
+
+  function reportHandler(period) {
+    return (req, res) => sendReport(db, cache, req, res, req.user.id, period);
   }
 
   router.get('/', reportHandler(null));
@@ -64,4 +76,4 @@ function createReportsRouter(db) {
   return router;
 }
 
-module.exports = createReportsRouter;
+module.exports = { createReportsRouter, sendReport };

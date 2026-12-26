@@ -32,6 +32,28 @@ async function seedDemo(client, { email = 'demo@sweety.test', date = today() } =
   return { email, password, count: result.rowCount };
 }
 
+// Only link two freshly generated demo accounts. Never grant access to an
+// existing patient or promote an account that somebody else registered.
+async function seedDoctor(client, {
+  email = 'doctor@sweety.test', patientEmail = 'patient@sweety.test',
+} = {}) {
+  const password = randomBytes(12).toString('hex');
+  const { rows: [doctor] } = await client.query(
+    `INSERT INTO users (name, email, password_hash) VALUES ('Demo Doctor', $1, $2)
+     ON CONFLICT (LOWER(email)) DO NOTHING RETURNING id`,
+    [email, await bcrypt.hash(password, 12)]
+  );
+  if (!doctor) return null;
+  const patient = await seedDemo(client, { email: patientEmail });
+  if (!patient) throw new Error('The patient email is in use. No assignment was made.');
+  await client.query('INSERT INTO doctors (user_id) VALUES ($1)', [doctor.id]);
+  await client.query(
+    `INSERT INTO doctor_patients (doctor_id, patient_id)
+     SELECT $1, id FROM users WHERE email = $2`, [doctor.id, patient.email]
+  );
+  return { email, password, patient };
+}
+
 async function run(pool) {
   const client = await pool.connect();
   try {
@@ -39,14 +61,23 @@ async function run(pool) {
     const { rows: [target] } = await client.query(
       'SELECT current_database() AS name, host(inet_server_addr()) AS address'
     );
+    const localCompose = process.env.LOCAL_COMPOSE === 'true' && process.env.PGHOST === 'db';
     if (process.env.NODE_ENV === 'production' || target.name !== 'sweety_db' ||
-        !['127.0.0.1', '::1'].includes(target.address)) {
+        (!localCompose && !['127.0.0.1', '::1'].includes(target.address))) {
       throw new Error('Demo setup requires a local sweety_db development database.');
     }
-    const demo = await seedDemo(client);
+    const pair = process.argv.includes('--doctor');
+    const demo = pair ? await seedDoctor(client) : await seedDemo(client);
     await client.query('COMMIT');
     if (!demo) {
       console.log('The demo email is already registered. No account or readings were changed.');
+      return;
+    }
+    if (pair) {
+      console.log(`Doctor email: ${demo.email}`);
+      console.log(`Doctor password (shown once): ${demo.password}`);
+      console.log(`Patient email: ${demo.patient.email}`);
+      console.log(`Patient password (shown once): ${demo.patient.password}`);
       return;
     }
     console.log(`Created a local demo with ${demo.count} sample readings.`);
@@ -69,3 +100,4 @@ if (require.main === module) {
 }
 
 module.exports = seedDemo;
+module.exports.seedDoctor = seedDoctor;

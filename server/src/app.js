@@ -3,9 +3,10 @@ const cookieParser = require('cookie-parser');
 const express = require('express');
 const createAuthRouter = require('./auth/routes');
 const createReadingsRouter = require('./readings/routes');
-const createReportsRouter = require('./reports/routes');
+const { createReportsRouter } = require('./reports/routes');
+const createDoctorRouter = require('./doctor/routes');
 
-function createApp({ db, clientOrigin = 'http://localhost:5173' }) {
+function createApp({ db, cache, clientDir, clientOrigin = 'http://localhost:5173' }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(cors({ origin: [clientOrigin], credentials: true }));
@@ -25,8 +26,9 @@ function createApp({ db, clientOrigin = 'http://localhost:5173' }) {
   });
 
   app.use('/api/auth', createAuthRouter(db));
-  app.use('/api/readings', createReadingsRouter(db));
-  app.use('/api/reports', createReportsRouter(db));
+  app.use('/api/readings', createReadingsRouter(db, cache));
+  app.use('/api/reports', createReportsRouter(db, cache));
+  app.use('/api/doctor', createDoctorRouter(db, cache));
 
   app.get('/api/health', async (req, res) => {
     try {
@@ -36,6 +38,8 @@ function createApp({ db, clientOrigin = 'http://localhost:5173' }) {
     }
     res.json({ status: 'ok', database: 'connected' });
   });
+
+  if (clientDir) app.use(express.static(clientDir));
 
   app.use((req, res) => {
     res.status(404).json({ error: 'Route not found.' });

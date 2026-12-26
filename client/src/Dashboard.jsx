@@ -18,12 +18,12 @@ function Header({ user, page, onNavigate, onLogout }) {
     <header>
       <div className="container topbar">
         <Logo />
-        <nav aria-label="Main">
+        {user.role !== 'doctor' && <nav aria-label="Main">
           {Object.entries(pages).map(([label, Icon]) => (
             <button key={label} aria-current={label === page ? 'page' : undefined}
               onClick={() => onNavigate(label)}><Icon />{label}</button>
           ))}
-        </nav>
+        </nav>}
         <div className="account">
           <span className="avatar" aria-hidden="true">{initials}</span>
           <span title={user.email}>{user.name}</span>
@@ -63,7 +63,10 @@ function DatePicker({ date, max, onChange }) {
 }
 
 export default function Dashboard({ user, onExit }) {
-  const [page, setPage] = useState('Overview');
+  const doctor = user.role === 'doctor';
+  const [patients, setPatients] = useState(null);
+  const [patient, setPatient] = useState('');
+  const [page, setPage] = useState(doctor ? 'Patient reports' : 'Overview');
   const [current, setCurrent] = useState(today);
   const [selected, setSelected] = useState('');
   const date = selected || current;
@@ -82,6 +85,7 @@ export default function Dashboard({ user, onExit }) {
   }
 
   function retry() {
+    setError('');
     setRevision(n => n + 1);
   }
 
@@ -96,21 +100,44 @@ export default function Dashboard({ user, onExit }) {
     return () => clearTimeout(timer);
   }, [message]);
 
+  const logbook = page === 'Logbook';
+  const reportPath = doctor ? (patient && '/doctor/patients/' + patient + '/reports') : '/reports';
+
   useEffect(() => {
-    let cancelled = false;
+    if (!doctor) return;
+    let active = true;
     setError('');
-    Promise.all([api('/reports?date=' + date, 'GET', undefined, user.id), api('/readings', 'GET', undefined, user.id)])
-      .then(([summary, history]) => {
-        if (!cancelled) setData({ date, reports: summary.reports, readings: history.readings });
+    api('/doctor/patients', 'GET', undefined, user.id).then(({ patients }) => {
+      if (!active) return;
+      setPatients(patients);
+      setPatient(previous => patients.some(p => String(p.id) === previous)
+        ? previous : String(patients[0]?.id ?? ''));
+    }).catch(err => {
+      if (!active) return;
+      if (err.status === 401) onExit(err.message);
+      else setError(err.message);
+    });
+    return () => { active = false; };
+  }, [doctor, user.id, revision, onExit]);
+
+  useEffect(() => {
+    if (logbook || !reportPath) {
+      setData(null);
+      return;
+    }
+    let active = true;
+    setError('');
+    api(reportPath + '?date=' + date + '&trend=1', 'GET', undefined, user.id)
+      .then(({ reports, trend }) => {
+        if (active) setData({ reportPath, date, reports, readings: trend });
       })
       .catch(err => {
-        if (cancelled) return;
+        if (!active) return;
         if (err.status === 401) onExit('Your session expired. Please sign in again.');
         else setError(err.message);
       });
-    // Ignore a slow response for a previously selected day.
-    return () => { cancelled = true; };
-  }, [date, revision, onExit, user.id]);
+    return () => { active = false; };
+  }, [reportPath, logbook, date, revision, onExit, user.id]);
 
   function open(action, initial) {
     setDialog({ action, initial });
@@ -143,7 +170,7 @@ export default function Dashboard({ user, onExit }) {
     }
   }
 
-  const ready = data?.date === date && !error;
+  const ready = (logbook || (data?.reportPath === reportPath && data?.date === date)) && !error;
   const firstName = user.name.trim().split(/\s+/)[0];
   return (
     <>
@@ -151,27 +178,38 @@ export default function Dashboard({ user, onExit }) {
       <main className="container dashboard">
         <div className="toolbar">
           <h1>{page === 'Overview' ? `Hello, ${firstName}` : page}</h1>
-          {page !== 'Logbook' && <DatePicker date={date} max={current} onChange={selectDate} />}
-          <button className="primary" disabled={!ready}
+          {doctor && patients?.length > 0 && (
+            <label className="patient-select">Assigned patient
+              <select value={patient} onChange={e => setPatient(e.target.value)}>
+                {patients.map(p => <option key={p.id} value={p.id}>{p.name} · #{p.id}</option>)}
+              </select>
+            </label>
+          )}
+          {!logbook && <DatePicker date={date} max={current} onChange={selectDate} />}
+          {!doctor && <button className="primary" disabled={!ready}
             onClick={() => open('add', page === 'Logbook'
               ? { date: filters.date || current, timeSlot: filters.slot }
               : { date })}>
             <Plus />Add reading
-          </button>
+          </button>}
         </div>
         {error ? (
           <div className="error" role="alert">{error} <button className="text-button" onClick={retry}>Retry</button></div>
+        ) : doctor && patients?.length === 0 ? (
+          <p className="panel empty">No patients are assigned to your account yet.</p>
         ) : !ready ? (
           <p className="loading" role="status">Loading readings…</p>
         ) : page === 'Overview' ? (
           <Overview {...data} open={open} chart={overviewChart} setChart={setOverviewChart} />
         ) : page === 'Logbook' ? (
-          <Logbook readings={data.readings} open={open} filters={filters} setFilters={setFilters} />
+          <Logbook account={user.id} open={open} filters={filters} setFilters={setFilters}
+            revision={revision} onExit={onExit} />
         ) : (
-          <Reports {...data} open={open} chart={reportChart} setChart={setReportChart} />
+          <Reports {...data} open={doctor ? undefined : open} chart={reportChart} setChart={setReportChart} />
         )}
       </main>
-      {dialog && <ReadingDialog {...dialog} readings={data.readings} onSubmit={save} onClose={() => setDialog(null)} />}
+      {dialog && <ReadingDialog {...dialog} account={user.id} onExit={onExit}
+        onSubmit={save} onClose={() => setDialog(null)} />}
       {message && <div className="toast" role="status"><Check />{message}</div>}
     </>
   );

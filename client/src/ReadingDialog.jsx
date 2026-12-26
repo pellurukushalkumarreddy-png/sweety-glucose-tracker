@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { api } from './api';
 import { Coffee, Moon, Sun, Sunrise, X } from 'lucide-react';
 import { firstOpenSlot, formatDate, readingError, slots, today } from './readings';
 
@@ -9,7 +10,7 @@ export function SlotIcon({ slot }) {
   return <span className={'slot-icon ' + slot}><Icon /></span>;
 }
 
-export function ReadingForm({ initial, readings, onSave, onClose, busy, serverError, maxDate = today() }) {
+export function ReadingForm({ initial, readings, onSave, onClose, onDateChange, busy, checking, serverError, maxDate = today() }) {
   const [date, setDate] = useState(initial.date);
   const [timeSlot, setSlot] = useState(initial.timeSlot || firstOpenSlot(readings, initial.date));
   const [value, setValue] = useState(String(initial.value ?? ''));
@@ -21,14 +22,17 @@ export function ReadingForm({ initial, readings, onSave, onClose, busy, serverEr
   function submit(event) {
     event.preventDefault();
     setSubmitted(true);
-    if (!problem && !busy) onSave({ date, timeSlot, value: Number(value) });
+    if (!problem && !busy && !checking) onSave({ date, timeSlot, value: Number(value) });
   }
 
   return (
     <form onSubmit={submit} noValidate>
       <label>Date
         <input type="date" required value={date} max={maxDate} min="0001-01-01"
-          onChange={event => setDate(event.target.value)} />
+          onChange={event => {
+            setDate(event.target.value);
+            onDateChange?.(event.target.value);
+          }} />
       </label>
       <fieldset>
         <legend>Time slot</legend>
@@ -53,7 +57,7 @@ export function ReadingForm({ initial, readings, onSave, onClose, busy, serverEr
       {error && <p role="alert" className="error">{error}</p>}
       <div className="actions">
         <button type="button" className="secondary" onClick={onClose} disabled={busy}>Cancel</button>
-        <button type="submit" className="primary" disabled={busy}>
+        <button type="submit" className="primary" disabled={busy || checking}>
           {busy ? 'Saving…' : initial.id ? 'Save changes' : 'Save reading'}
         </button>
       </div>
@@ -61,18 +65,42 @@ export function ReadingForm({ initial, readings, onSave, onClose, busy, serverEr
   );
 }
 
-export default function ReadingDialog({ action, initial, readings, onSubmit, onClose }) {
+export default function ReadingDialog({ action, initial, account, onExit, onSubmit, onClose }) {
   const ref = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const removing = action === 'delete';
+  const [date, setDate] = useState(initial.date);
+  const [day, setDay] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const validDate = !!date && date >= '0001-01-01' && date <= today();
+
+  // A paginated or filtered Logbook does not contain all the slots on a day.
+  useEffect(() => {
+    if (removing || !validDate) return;
+    let active = true;
+    setLoadError('');
+    api('/readings?date=' + date, 'GET', undefined, account).then(({ readings }) => {
+      if (active) setDay({ date, readings });
+    }).catch(err => {
+      if (!active) return;
+      if (err.status === 401) onExit(err.message);
+      else setLoadError(err.message);
+    });
+    return () => { active = false; };
+  }, [account, date, validDate, removing, onExit, retry]);
 
   useEffect(() => {
     const dialog = ref.current;
     dialog.showModal();
-    if (!removing) dialog.querySelector('#glucose').select();
     return () => dialog.close();
   }, [removing]);
+
+  const loaded = !!day;
+  useEffect(() => {
+    if (loaded) ref.current.querySelector('#glucose')?.select();
+  }, [loaded]);
 
   async function submit(fields) {
     setBusy(true);
@@ -94,6 +122,8 @@ export default function ReadingDialog({ action, initial, readings, onSubmit, onC
         <h2 id="dialog-title">{removing ? 'Delete reading?' : initial.id ? 'Edit reading' : 'Add reading'}</h2>
         <button aria-label="Close" className="icon-button" disabled={busy} onClick={onClose}><X /></button>
       </div>
+      {loadError && <p role="alert" className="error">{loadError} <button className="text-button"
+        onClick={() => setRetry(n => n + 1)}>Retry</button></p>}
       {removing ? (
         <>
           <p>Remove the {slots[initial.timeSlot].toLowerCase()} reading of <b>{initial.value} mg/dL</b> for {formatDate(initial.date)}? This cannot be undone.</p>
@@ -105,10 +135,12 @@ export default function ReadingDialog({ action, initial, readings, onSubmit, onC
             </button>
           </div>
         </>
-      ) : (
-        <ReadingForm initial={initial} readings={readings} busy={busy} serverError={error}
-          onSave={submit} onClose={onClose} />
-      )}
+      ) : loaded ? (
+        <ReadingForm initial={initial} readings={day.date === date ? day.readings : []}
+          checking={validDate && (day.date !== date || !!loadError)}
+          onDateChange={next => { setDate(next); setError(''); setLoadError(''); }}
+          busy={busy} serverError={error} onSave={submit} onClose={onClose} />
+      ) : !loadError && <p role="status">Checking available slots…</p>}
     </dialog>
   );
 }

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from './api';
 import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { SlotIcon } from './ReadingDialog';
 import { formatDate, slots, today } from './readings';
@@ -31,9 +32,9 @@ export function DailyReadings({ report, open }) {
             {reading ? (
               <>
                 <span className="measurement">{reading.value} <small>mg/dL</small></span>
-                <RowActions reading={reading} open={open} />
+                {open && <RowActions reading={reading} open={open} />}
               </>
-            ) : (
+            ) : !open ? <small>No reading</small> : (
               <button className="text-button" aria-label={'Add ' + label}
                 onClick={() => open('add', { date: report.startDate, timeSlot: slot })}><Plus />Add</button>
             )}
@@ -46,37 +47,61 @@ export function DailyReadings({ report, open }) {
 
 const pageSize = 12;
 
-export default function Logbook({ readings, open, filters, setFilters }) {
+export default function Logbook({ account, open, filters, setFilters, revision, onExit }) {
   const { date, slot } = filters;
-  const [page, setPage] = useState(0);
-  const filtered = readings.filter(r => (!slot || r.timeSlot === slot) && (!date || r.date === date));
-  const last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
-  const index = Math.min(page, last);
-  const start = pageSize * index;
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const params = new URLSearchParams({ page, limit: pageSize });
+  if (date) params.set('date', date);
+  if (slot) params.set('timeSlot', slot);
+  const path = '/readings?' + params;
 
+  useEffect(() => {
+    let active = true;
+    setError('');
+    api(path, 'GET', undefined, account).then(({ readings, pagination }) => {
+      if (!active) return;
+      const last = Math.max(1, pagination.totalPages);
+      if (page > last) return setPage(last);
+      setResult({ path, readings, total: pagination.total, last });
+    }).catch(err => {
+      if (!active) return;
+      if (err.status === 401) onExit(err.message);
+      else setError(err.message);
+    });
+    return () => { active = false; };
+  }, [path, page, account, revision, retry, onExit]);
+
+  const { readings = [], total = 0, last = 1 } = result?.path === path ? result : {};
+  const loading = result?.path !== path;
   return (
     <section className="panel logbook">
       <div className="section-heading">
-        <h2>{filtered.length} {filtered.length === 1 ? 'reading' : 'readings'}</h2>
+        <h2>{loading || error ? 'Readings' : `${total} ${total === 1 ? 'reading' : 'readings'}`}</h2>
         <div className="filters">
           <input type="date" aria-label="Filter by date" max={today()} value={date}
-            onChange={e => { setFilters({ date: e.target.value, slot }); setPage(0); }} />
-          <select aria-label="Filter by time slot" value={slot} onChange={e => { setFilters({ date, slot: e.target.value }); setPage(0); }}>
+            onChange={e => { setFilters({ date: e.target.value, slot }); setPage(1); }} />
+          <select aria-label="Filter by time slot" value={slot} onChange={e => { setFilters({ date, slot: e.target.value }); setPage(1); }}>
             <option value="">All time slots</option>
             {Object.entries(slots).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
           </select>
           {(date || slot) && <button className="text-button"
-            onClick={() => { setFilters({ date: '', slot: '' }); setPage(0); }}>Clear filters</button>}
+            onClick={() => { setFilters({ date: '', slot: '' }); setPage(1); }}>Clear filters</button>}
         </div>
       </div>
-      {!filtered.length ? (
-        <p className="empty">{readings.length ? 'No readings match these filters.' : 'Add a reading to start your logbook.'}</p>
+      {error ? (
+        <p className="error" role="alert">{error} <button className="text-button"
+          onClick={() => setRetry(n => n + 1)}>Retry</button></p>
+      ) : loading ? <p className="empty" role="status">Loading readings…</p> : !total ? (
+        <p className="empty">{date || slot ? 'No readings match these filters.' : 'Add a reading to start your logbook.'}</p>
       ) : (
         <>
           <table>
             <thead><tr><th>Date</th><th>Time slot</th><th>Glucose</th><th>Actions</th></tr></thead>
             <tbody>
-              {filtered.slice(start, start + pageSize).map(r => (
+              {readings.map(r => (
                 <tr key={r.id}>
                   <td>{formatDate(r.date)}</td>
                   <td><span className="slot-label"><SlotIcon slot={r.timeSlot} />{slots[r.timeSlot]}</span></td>
@@ -86,13 +111,13 @@ export default function Logbook({ readings, open, filters, setFilters }) {
               ))}
             </tbody>
           </table>
-          {last > 0 && (
+          {last > 1 && (
             <div className="pagination">
-              <button aria-label="Previous page" disabled={!index} className="icon-button"
-                onClick={() => setPage(index - 1)}><ChevronLeft /></button>
-              Page {index + 1} of {last + 1}
-              <button aria-label="Next page" disabled={index === last} className="icon-button"
-                onClick={() => setPage(index + 1)}><ChevronRight /></button>
+              <button aria-label="Previous page" disabled={page === 1} className="icon-button"
+                onClick={() => setPage(page - 1)}><ChevronLeft /></button>
+              Page {page} of {last}
+              <button aria-label="Next page" disabled={page === last} className="icon-button"
+                onClick={() => setPage(page + 1)}><ChevronRight /></button>
             </div>
           )}
         </>

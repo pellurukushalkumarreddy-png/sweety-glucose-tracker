@@ -6,9 +6,9 @@ const createApp = require('../src/app');
 const inTransaction = require('./transaction');
 
 // Inject the same transaction into every request so even failed tests roll back.
-function apiTest(name, run) {
+function apiTest(name, run, cache) {
   test(name, inTransaction(async (db) => {
-    const server = createApp({ db }).listen(0, '127.0.0.1');
+    const server = createApp({ db, cache }).listen(0, '127.0.0.1');
     await once(server, 'listening');
     const base = `http://127.0.0.1:${server.address().port}/api`;
 

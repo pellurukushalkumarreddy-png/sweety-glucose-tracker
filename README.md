@@ -2,6 +2,31 @@
 
 Sweety is a blood glucose tracker built with React, Node.js, Express and PostgreSQL. Sign in to log up to four readings a day, edit your history and compare daily and monthly summaries.
 
+## Start the full app with Docker Compose
+
+Use Docker Compose v2 and Node.js 26. From the project root, run the following commands.
+
+```powershell
+node server/src/scripts/compose-env.js
+docker compose config --quiet
+docker compose up --build --detach --wait
+docker compose ps
+```
+
+Open [Sweety on port 8080](http://localhost:8080). Express serves the built React client and the API. Compose starts PostgreSQL 18, Redis 7 and a BullMQ worker on the internal network. Only the web port is published, on loopback. The app initializes its schema on startup.
+
+The first command creates two random passwords in the ignored root `.env` and preserves any existing file. If creating it manually, use the two variables in the root `.env.example`. Keep that file with the local volumes. Docker uses a separate database, independent of `server/.env` and any accounts in your Windows PostgreSQL installation.
+
+For sample accounts and a worker check, run these commands from the project root. Save the generated passwords privately when they first appear.
+
+```powershell
+docker compose exec app npm run db:doctor
+docker compose exec app npm run reminder:now
+docker compose logs --tail 12 worker
+```
+
+Use `docker compose down` to stop the services and retain the data volumes. For development and the test suites, follow the local setup below.
+
 ## Run the API locally
 
 Tested with Node.js 26 and PostgreSQL 18. In pgAdmin, create a login role named `sweety_app` with a password. Create a database named `sweety_db` owned by that role.
@@ -38,14 +63,14 @@ npm.cmd test
 npm.cmd run dev
 ```
 
-Open [Sweety](http://localhost:5173) to create an account and sign in. Vite forwards `/api` to the Express server on port 5000. Only the server needs an environment file. If you change the server port, also change the proxy target in `client/vite.config.js`.
+Open [Sweety](http://localhost:5173) to create an account and sign in. Vite forwards `/api` to the Express server on port 5000. In this mode only the server needs an environment file. If you change the server port, also change the proxy target in `client/vite.config.js`.
 
 The React Testing Library tests run without a database. To check the production bundle locally, stop the Vite development server with Ctrl+C, run `npm.cmd run build`, then `npm.cmd run preview` in the client directory.
 
 ## Using Sweety
 
 - **Overview** shows the four time slots for the selected day. Pick **Add reading** or **Add** beside a slot. Use the pencil to correct a reading and the bin to remove it.
-- **Logbook** lets you filter by date and time slot. You can edit the date, slot and value of a past reading here.
+- **Logbook** asks the server for 12 readings at a time and lets you filter by date and time slot. You can edit the date, slot and value of a past reading here.
 - **Reports** compares the selected day, that month through the selected day, and the previous calendar month. Use the arrows or the calendar to change the day. The trend chart shows daily averages or one time slot. Missing days appear as gaps.
 
 ## Try the demo
@@ -53,6 +78,27 @@ The React Testing Library tests run without a database. To check the production 
 After database setup, run `npm.cmd run db:seed` from `server`. This optional command creates `demo@sweety.test` and prints a randomly generated password once. Save it privately before closing the terminal. The script skips an existing account with that email and leaves its password and readings unchanged.
 
 The demo includes 138 synthetic readings across 35 days. It leaves the after-lunch and after-dinner slots open on the day you run the script. Pick that date to see populated daily, month-to-date and previous-month reports.
+
+### Try doctor access
+
+Run `npm.cmd run db:doctor` from `server` or use the Compose command above. It creates a separate synthetic pair, `doctor@sweety.test` and `patient@sweety.test`, with independent random passwords. It only links two newly created accounts. An existing email is never promoted or assigned. Use two different browser profiles to view the patient and doctor at once. Tabs in one profile share the session.
+
+Sign in as the patient to edit a reading. As the doctor, choose the assigned patient and date to inspect all three reports and charts. Refresh to view the patient's latest changes. The doctor view is read-only. Public registration creates a patient. Doctor roles and assignments are managed on the server through `doctors` and `doctor_patients`.
+
+| Doctor endpoint | Result |
+| --- | --- |
+| `GET /api/doctor/patients` | Assigned patients' IDs and names |
+| `GET /api/doctor/patients/:id/reports?date=2026-10-15&trend=1` | Assigned patient's summaries, daily readings and trend data |
+
+A patient receives HTTP 403 at these endpoints. An unassigned or missing patient returns HTTP 404. The server checks the assignment on every request before accessing the cache.
+
+## Redis cache and reminders
+
+Compose enables both. For a local Node server, leave `REDIS_URL` empty to use PostgreSQL alone, or point it at a dedicated Redis instance such as `redis://127.0.0.1:6379` and restart the API. Use the same URL for the worker and API.
+
+- Redis holds reports by patient and selected date. The patient cache expires after five minutes of inactivity. Each successful create, edit or delete clears that patient's cache. A transactionally updated PostgreSQL revision protects against stale data during outages or delayed cache writes.
+- From `server`, run `npm.cmd run worker` in a separate terminal. A BullMQ scheduler runs at 8 pm India time. For an immediate check run `npm.cmd run reminder:now` in another terminal. The worker logs a patient ID and completion count for each patient with fewer than four readings that day. No messages are sent.
+- To verify a refresh, load a report twice, edit a reading and reload the report. The count or summary should reflect your change. With Compose, `docker compose exec redis redis-cli --scan --pattern "sweety:reports:v1:*"` lists cache keys without printing readings.
 
 ## Authentication
 
@@ -82,6 +128,7 @@ All reading endpoints use the signed-in user's session. Send the date, time slot
 | POST | `/api/readings` | Create a reading and return it with its ID (201) |
 | GET | `/api/readings` | List readings by newest date, then in meal order (200) |
 | GET | `/api/readings?date=2025-01-15` | List readings for one day, or an empty array (200) |
+| GET | `/api/readings?page=1&limit=20` | Page of readings plus `pagination` with `page`, `limit`, `total` and `totalPages` |
 | GET | `/api/readings/:id` | Retrieve one reading (200) |
 | PUT | `/api/readings/:id` | Replace all three fields (200) |
 | PATCH | `/api/readings/:id` | Update only the fields provided (200) |
@@ -89,7 +136,9 @@ All reading endpoints use the signed-in user's session. Send the date, time slot
 
 The API returns one entry under `reading` or an array under `readings`. Errors include an `error` message. Invalid input returns 400, missing sessions return 401, missing or inaccessible IDs return 404 and slot conflicts return 409.
 
-Run `node --test test/readings.test.js` from `server` to test the reading endpoints.
+Pages start at 1. Providing either pagination option enables paging with a default limit of 20 and a maximum of 100. Both `date` and `timeSlot` can be used as filters. Counts are calculated after filtering for the signed-in patient. Omitting both paging options preserves the original list response.
+
+Run `node --test test/readings.test.js test/pagination.test.js` from `server` to test the reading endpoints.
 
 ## Reports
 
@@ -103,6 +152,8 @@ Use the login cookie and pass `date=YYYY-MM-DD`. When omitted, the date defaults
 
 Individual endpoints return a `report` object. To load all three at once, call `GET /api/reports?date=2026-10-15` and read `reports.daily`, `reports.monthToDate` and `reports.monthly`.
 
+Add `&trend=1` to the combined request for the chart points from the previous calendar month through the selected day. The charts can show each day's mean or a single meal slot.
+
 Each summary includes `startDate`, `endDate`, `count`, `lowest`, `highest` and `average`. The average uses every reading in the period and is rounded once to one decimal place. Daily summaries also contain a `readings` array. Empty periods return a count of zero, null statistics and a friendly `message`.
 
 Use `node --test test/reports.test.js test/seed.test.js` from `server` to check the reports and demo setup.
@@ -115,4 +166,5 @@ Use `node --test test/reports.test.js test/seed.test.js` from `server` to check 
 - The session expires after 8 hours. The browser gets an HttpOnly cookie and PostgreSQL keeps a digest of the token. Logging out revokes that session.
 - The client sends requests to relative API paths so the cookie stays on the same site. The default `CLIENT_ORIGIN` is `http://localhost:5173`.
 - Registration and login share a limit of 30 requests per IP address per 15 minutes. The limiter uses process memory. A deployment with multiple API servers would need a shared store.
-- The logbook currently filters and paginates in the browser. For longer histories, I would add server-side pagination and fetch chart data only for the visible period.
+- The client rechecks the active account when a tab becomes visible. A changed account clears an open form. Each authenticated request checks the displayed account ID against the server's session.
+- This is a local exercise using synthetic data. With more time I would add an audited assignment workflow for doctors and run the cross-tab and mobile browser checks in continuous integration.

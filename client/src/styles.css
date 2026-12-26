@@ -123,6 +123,13 @@ nav button[aria-current]::after {
   align-items: center;
 }
 .toolbar { gap: 14px; }
+.patient-select { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; font-size: .9rem; }
+.patient-select select { width: auto; max-width: min(100%, 16rem); min-width: 0; margin: 0; padding: .65rem; }
+@media (max-width: 950px) {
+  .toolbar:has(.patient-select) { flex-wrap: wrap; }
+  .patient-select { order: 2; width: 100%; }
+  .patient-select select { flex: 1; }
+}
 .toolbar h1 { margin-right: auto; letter-spacing: -.045em; overflow-wrap: anywhere; }
 .choose-date { gap: 12px; position: relative; }
 .choose-date small { color: var(--red); position: absolute; top: 100%; }

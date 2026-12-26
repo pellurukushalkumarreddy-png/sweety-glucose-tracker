@@ -61,7 +61,9 @@ function createAuthRouter(db) {
   router.post('/login', limit, validateCredentials, async (req, res) => {
     const { email, password } = req.body;
     const { rows: [account] } = await db.query(
-      'SELECT id, name, email, password_hash FROM users WHERE LOWER(email) = LOWER($1)',
+      `SELECT id, name, email, password_hash,
+              EXISTS (SELECT 1 FROM doctors WHERE user_id = users.id) AS doctor
+         FROM users WHERE LOWER(email) = LOWER($1)`,
       [email]
     );
     // Do comparable work even when the email is unknown.
@@ -71,7 +73,9 @@ function createAuthRouter(db) {
     }
     const { id, name, email: savedEmail } = account;
     await startSession(db, req, res, id);
-    res.json({ user: { id, name, email: savedEmail } });
+    const user = { id, name, email: savedEmail };
+    if (account.doctor) user.role = 'doctor';
+    res.json({ user });
   });
 
   router.get('/me', requireUser(db), (req, res) => {

@@ -1,6 +1,7 @@
 const { createHash, randomBytes } = require('node:crypto');
 
-const COOKIE = 'sweety_session';
+// Cookies are shared across ports on localhost. Keep the container demo separate.
+const COOKIE = process.env.LOCAL_COMPOSE === 'true' ? 'sweety_compose_session' : 'sweety_session';
 const LIFETIME_MS = 8 * 60 * 60 * 1000;
 
 function options(req) {
@@ -40,7 +41,8 @@ function requireUser(db) {
     const hash = currentDigest(req);
     if (hash) {
       const { rows } = await db.query(
-        `SELECT u.id, u.name, u.email
+        `SELECT u.id, u.name, u.email,
+                EXISTS (SELECT 1 FROM doctors WHERE user_id = u.id) AS doctor
            FROM user_sessions s JOIN users u ON u.id = s.user_id
           WHERE s.token_hash = $1 AND s.expires_at > NOW()`,
         [hash]
@@ -52,12 +54,20 @@ function requireUser(db) {
         if (expected !== undefined && expected !== String(rows[0].id)) {
           return res.status(401).json({ error: 'Your session changed. Please sign in again.' });
         }
-        req.user = rows[0];
+        const { doctor, ...profile } = rows[0];
+        req.user = doctor ? { ...profile, role: 'doctor' } : profile;
         return next();
       }
     }
     res.status(401).json({ error: 'Please sign in.' });
   };
+}
+
+function requirePatient(req, res, next) {
+  if (req.user.role === 'doctor') {
+    return res.status(403).json({ error: 'Use the assigned patient reports.' });
+  }
+  next();
 }
 
 async function endSession(db, req, res) {
@@ -66,4 +76,4 @@ async function endSession(db, req, res) {
   res.clearCookie(COOKIE, options(req));
 }
 
-module.exports = { startSession, requireUser, endSession };
+module.exports = { startSession, requireUser, requirePatient, endSession };
