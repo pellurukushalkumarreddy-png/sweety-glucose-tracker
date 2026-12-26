@@ -16,7 +16,8 @@ export function ReadingForm({ initial, readings, onSave, onClose, onDateChange, 
   const [value, setValue] = useState(String(initial.value ?? ''));
   const [submitted, setSubmitted] = useState(false);
   const problem = readingError({ date, timeSlot, value, id: initial.id }, readings, maxDate);
-  const dayFull = readings.filter(r => r.date === date && r.id !== initial.id).length >= 4;
+  const occupied = new Set(readings.filter(r => r.date === date && r.id !== initial.id).map(r => r.timeSlot));
+  const dayFull = occupied.size >= Object.keys(slots).length;
   const error = ((submitted || dayFull) && problem) || serverError;
 
   function submit(event) {
@@ -39,8 +40,10 @@ export function ReadingForm({ initial, readings, onSave, onClose, onDateChange, 
         <div className="slot-picker">
           {Object.entries(slots).map(([key, label]) => (
             <label key={key}>
-              <input type="radio" name="slot" value={key} checked={timeSlot === key} onChange={() => setSlot(key)} />
-              <SlotIcon slot={key} />{label}
+              <input type="radio" name="slot" value={key} checked={timeSlot === key} onChange={() => setSlot(key)}
+                aria-label={label} aria-describedby={occupied.has(key) ? 'logged-' + key : undefined} />
+              <SlotIcon slot={key} />
+              <span>{label}{occupied.has(key) && <small id={'logged-' + key}>Already logged</small>}</span>
             </label>
           ))}
         </div>

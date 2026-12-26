@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import ExportReadings from './ExportReadings';
 import { SlotIcon } from './ReadingDialog';
 import { formatDate, slots, today } from './readings';
 
@@ -47,16 +48,21 @@ export function DailyReadings({ report, open }) {
 
 const pageSize = 12;
 
+function readingsPath({ date, slot }, page) {
+  const params = new URLSearchParams(page ? { page, limit: pageSize } : {});
+  if (date) params.set('date', date);
+  if (slot) params.set('timeSlot', slot);
+  return params.size ? '/readings?' + params : '/readings';
+}
+
 export default function Logbook({ account, open, filters, setFilters, revision, onExit }) {
   const { date, slot } = filters;
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const params = new URLSearchParams({ page, limit: pageSize });
-  if (date) params.set('date', date);
-  if (slot) params.set('timeSlot', slot);
-  const path = '/readings?' + params;
+  const path = readingsPath(filters, page);
+  const exportPath = readingsPath(filters);
 
   useEffect(() => {
     let active = true;
@@ -89,6 +95,9 @@ export default function Logbook({ account, open, filters, setFilters, revision, 
           </select>
           {(date || slot) && <button className="text-button"
             onClick={() => { setFilters({ date: '', slot: '' }); setPage(1); }}>Clear filters</button>}
+          {/* Remount on filter or account changes to cancel an outdated download. */}
+          <ExportReadings key={account + exportPath} account={account} path={exportPath}
+            disabled={loading || !!error || !total} onExit={onExit} />
         </div>
       </div>
       {error ? (

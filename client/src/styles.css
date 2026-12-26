@@ -227,12 +227,19 @@ nav button[aria-current]::after {
 .summary .empty { padding: 2.5rem 0; margin-block: auto; }
 .summary .count { display: flex; justify-content: space-between; font-size: .95rem; padding-top: .9rem; margin-top: 1rem; border-top: 1px solid var(--line); }
 .report-details { grid-template-columns: 1fr 1.2fr; }
+.coverage { display: grid; grid-template-columns: 1fr auto; gap: .45rem; color: var(--muted); font-size: .86rem; margin-top: .55rem; }
+.coverage b { color: var(--dark); font-weight: 650; }
+.coverage > div { grid-column: 1 / -1; height: 5px; border-radius: 4px; background: #e3efeb; }
+.coverage > div > div { height: 100%; border-radius: inherit; background: #169383; }
 .report-details .trend .section-heading { flex-wrap: wrap; gap: 12px; }
 .report-details .plot { height: 140px; }
 .report-details .legend { margin-top: .6rem; }
 
 /* History, editor and feedback */
+.logbook .section-heading { flex-wrap: wrap; }
 .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.filters .export { color: var(--primary); padding: .6rem .9rem; min-height: 42px; }
+.filters .error { flex-basis: 100%; overflow-wrap: anywhere; }
 .filters input, .filters select { padding: .6rem; font-size: .91rem; margin: 0; min-height: 42px; width: auto; }
 .logbook table { border-collapse: collapse; width: 100%; text-align: left; margin-top: 1.4rem; }
 th { font-size: .86rem; color: #4b625e; font-weight: 600; background: #f4f8f7; }
@@ -255,6 +262,8 @@ legend { padding: 0; margin-bottom: .5rem; }
 .slot-picker input { position: absolute; margin: 0; inset: 0; height: 100%; opacity: 0; }
 .slot-picker .slot-icon { width: 30px; height: 30px; }
 .slot-picker svg { width: 17px; height: 17px; }
+.slot-picker small { display: block; margin-top: 2px; font-size: .74rem; color: #536865; }
+.slot-picker label:has(small):not(:has(:checked)) { background: #f5f8f7; color: #536865; }
 .value-field input { margin: 0; padding-right: 4.3rem; }
 .value-field span { position: absolute; right: 15px; font-size: .92rem; color: var(--muted); }
 #limits { display: block; margin-top: .45rem; }
@@ -362,8 +371,9 @@ dialog > .actions { margin-top: 1.5rem; }
   .point { width: 11px; height: 11px; }
   .point::before { width: 5px; height: 5px; border-width: 2px; }
   .filters { width: 100%; gap: 6px; }
-  .filters input, .filters select { flex: 1; width: 44%; font-size: .8rem; padding: .48rem; }
-  .filters button { flex-basis: 100%; margin-top: 8px; }
+  .filters input, .filters select { flex: 1 1 45%; min-width: 0; font-size: .8rem; padding: .48rem; }
+  .filters button { flex: 1 0 44%; margin-top: 4px; font-size: .85rem; }
+  .filters .export { padding-inline: .4rem; }
   .logbook table { margin-top: .7rem; }
   .logbook thead { display: none; }
   .logbook tr { display: grid; grid-template-columns: 1fr auto auto; align-items: center; border-bottom: 1px solid var(--line); padding-block: 13px; gap: 4px 9px; }

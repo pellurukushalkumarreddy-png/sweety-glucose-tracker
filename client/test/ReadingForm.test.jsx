@@ -62,6 +62,15 @@ it('names the conflicting slot and allows a correction', () => {
   expect(onSave).toHaveBeenCalledWith({ date, timeSlot: 'after_dinner', value: 121 });
 });
 
+it('marks already logged slots, excluding the current reading and other dates', () => {
+  openForm(fullDay, fullDay[1]);
+  expect(screen.getAllByText('Already logged')).toHaveLength(3);
+  expect(screen.getByRole('radio', { name: 'After breakfast' }).hasAttribute('aria-describedby')).toBe(false);
+  expect(screen.getByRole('radio', { name: 'After lunch', description: 'Already logged' })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-10-14' } });
+  expect(screen.queryByText('Already logged')).toBeNull();
+});
+
 it('blocks a fifth reading but allows the same slot on another day', () => {
   const { submit, onSave } = openForm(fullDay);
   submit('132');

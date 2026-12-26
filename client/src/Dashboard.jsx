@@ -62,9 +62,9 @@ function DatePicker({ date, max, onChange }) {
   );
 }
 
-export default function Dashboard({ user, onExit }) {
+export default function Dashboard({ user, onExit, doctorRefresh = 0 }) {
   const doctor = user.role === 'doctor';
-  const [patients, setPatients] = useState(null);
+  const [assignments, setAssignments] = useState(null);
   const [patient, setPatient] = useState('');
   const [page, setPage] = useState(doctor ? 'Patient reports' : 'Overview');
   const [current, setCurrent] = useState(today);
@@ -101,7 +101,10 @@ export default function Dashboard({ user, onExit }) {
   }, [message]);
 
   const logbook = page === 'Logbook';
-  const reportPath = doctor ? (patient && '/doctor/patients/' + patient + '/reports') : '/reports';
+  // On return, recheck assignments before requesting or displaying any patient report.
+  const patients = assignments?.refresh === doctorRefresh && assignments.revision === revision
+    ? assignments.patients : null;
+  const reportPath = doctor ? (patients && patient && '/doctor/patients/' + patient + '/reports') : '/reports';
 
   useEffect(() => {
     if (!doctor) return;
@@ -109,7 +112,7 @@ export default function Dashboard({ user, onExit }) {
     setError('');
     api('/doctor/patients', 'GET', undefined, user.id).then(({ patients }) => {
       if (!active) return;
-      setPatients(patients);
+      setAssignments({ patients, refresh: doctorRefresh, revision });
       setPatient(previous => patients.some(p => String(p.id) === previous)
         ? previous : String(patients[0]?.id ?? ''));
     }).catch(err => {
@@ -118,7 +121,7 @@ export default function Dashboard({ user, onExit }) {
       else setError(err.message);
     });
     return () => { active = false; };
-  }, [doctor, user.id, revision, onExit]);
+  }, [doctor, doctorRefresh, user.id, revision, onExit]);
 
   useEffect(() => {
     if (logbook || !reportPath) {

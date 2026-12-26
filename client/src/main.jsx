@@ -13,6 +13,7 @@ function App() {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
+  const [doctorRefresh, setDoctorRefresh] = useState(0);
   const generation = useRef(0);
 
   const signedOut = useCallback((message = '') => {
@@ -40,7 +41,8 @@ function App() {
         const { user } = await api('/auth/me', 'GET', undefined, profile?.id);
         if (generation.current !== id) return;
         if (initial) setProfile(user);
-        else if (user.id !== profile.id) changed();
+        else if (user.id !== profile.id || user.role !== profile.role) changed();
+        else if (user.role === 'doctor') setDoctorRefresh(n => n + 1);
       } catch (err) {
         if (generation.current !== id) return;
         if (initial) setNotice(err.status === 401 ? '' : err.message);
@@ -66,7 +68,7 @@ function App() {
 
   if (loading) return <p className="loading" role="status">Opening Sweety…</p>;
   if (!profile) return <Auth key={notice} onLogin={signedIn} notice={notice} />;
-  return <Dashboard key={profile.id} user={profile} onExit={signedOut} />;
+  return <Dashboard key={profile.id} user={profile} onExit={signedOut} doctorRefresh={doctorRefresh} />;
 }
 
 createRoot(document.getElementById('root')).render(<App />);

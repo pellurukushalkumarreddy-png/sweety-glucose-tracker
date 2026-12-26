@@ -1,6 +1,6 @@
 import { ArrowDownRight, ArrowUpRight, CalendarDays, CalendarRange, CalendarCheck2, Droplet } from 'lucide-react';
 import { DailyReadings } from './Logbook';
-import { formatDate } from './readings';
+import { formatDate, slots } from './readings';
 import Trend from './Trend';
 
 function Extremes({ report }) {
@@ -38,7 +38,24 @@ export function Overview({ reports, readings, open, chart, setChart }) {
   );
 }
 
-function Summary({ label, Icon, report }) {
+function Coverage({ report, readings }) {
+  const { startDate, endDate, count } = report;
+  // Monthly cards count dates with at least one reading, irrespective of the chart filter.
+  const daily = readings === undefined;
+  const logged = daily ? count : new Set(readings
+    .filter(r => r.date >= startDate && r.date <= endDate)
+    .map(r => r.date)).size;
+  const total = daily ? Object.keys(slots).length : (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 + 1;
+  return (
+    <div className="coverage">
+      <span>{daily ? 'Slots logged' : 'Days logged'}</span>
+      <b>{logged} of {total}</b>
+      <div aria-hidden="true"><div style={{ width: (logged / total * 100) + '%' }} /></div>
+    </div>
+  );
+}
+
+function Summary({ label, Icon, report, readings }) {
   const { startDate, endDate, count } = report;
   return (
     <section className="panel summary">
@@ -57,6 +74,7 @@ function Summary({ label, Icon, report }) {
         <p className="empty">{report.message}</p>
       )}
       <div className="count">Readings <b>{count}</b></div>
+      <Coverage report={report} readings={readings} />
     </section>
   );
 }
@@ -66,8 +84,8 @@ export function Reports({ reports, readings, open, chart, setChart }) {
     <>
       <div className="reports-grid">
         <Summary label="Daily" Icon={CalendarDays} report={reports.daily} />
-        <Summary label="Month to date" Icon={CalendarRange} report={reports.monthToDate} />
-        <Summary label="Previous month" Icon={CalendarCheck2} report={reports.monthly} />
+        <Summary label="Month to date" Icon={CalendarRange} report={reports.monthToDate} readings={readings} />
+        <Summary label="Previous month" Icon={CalendarCheck2} report={reports.monthly} readings={readings} />
       </div>
       <div className="overview-grid report-details">
         <DailyReadings report={reports.daily} open={open} />

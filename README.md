@@ -1,10 +1,12 @@
 # Sweety Blood Glucose Tracker
 
-Sweety is a blood glucose tracker built with React, Node.js, Express and PostgreSQL. Sign in to log up to four readings a day, edit your history and compare daily and monthly summaries.
+Sweety helps patients log up to four glucose readings a day and compare daily and monthly patterns. Assigned doctors can review reports and charts in a read-only view. The app uses React, Node.js, Express and PostgreSQL.
+
+For a quick walkthrough with sample accounts, start with **Docker Compose** below. To edit the code or run the tests, use [the local API](#run-the-api-locally) and [React app](#run-the-react-app).
 
 ## Start the full app with Docker Compose
 
-Use Docker Compose v2 and Node.js 26. From the project root, run the following commands.
+Use Docker Desktop with Compose or Docker Engine with the Compose plugin. The setup script uses Node.js 26. From the project root, run the following commands.
 
 ```powershell
 node server/src/scripts/compose-env.js
@@ -25,7 +27,7 @@ docker compose exec app npm run reminder:now
 docker compose logs --tail 12 worker
 ```
 
-Use `docker compose down` to stop the services and retain the data volumes. For development and the test suites, follow the local setup below.
+Use `docker compose stop` to pause the services and `docker compose start` to resume them. After editing the source, run `docker compose up --build --detach --wait` to rebuild the app and worker using the existing data volumes.
 
 ## Run the API locally
 
@@ -69,9 +71,9 @@ The React Testing Library tests run without a database. To check the production 
 
 ## Using Sweety
 
-- **Overview** shows the four time slots for the selected day. Pick **Add reading** or **Add** beside a slot. Use the pencil to correct a reading and the bin to remove it.
-- **Logbook** asks the server for 12 readings at a time and lets you filter by date and time slot. You can edit the date, slot and value of a past reading here.
-- **Reports** compares the selected day, that month through the selected day, and the previous calendar month. Use the arrows or the calendar to change the day. The trend chart shows daily averages or one time slot. Missing days appear as gaps.
+- **Overview** shows the four time slots for the selected day. Pick **Add reading** or **Add** beside a slot. The form marks slots already logged for that date. Use the pencil to correct a reading and the bin to remove it.
+- **Logbook** asks the server for 12 readings at a time and lets you filter by date and time slot. You can edit the date, slot and value of a past reading here. **Export CSV** downloads all matching readings across all pages, with the date, time slot and glucose value in mg/dL. Clear the filters to export your full history.
+- **Reports** compares the selected day, that month through the selected day, and the previous calendar month. Use the arrows or the calendar to change the day. The daily card counts filled slots. Each monthly card counts days with at least one reading, so logging four readings on one day counts as one day. The trend chart shows daily averages or one time slot. Missing days appear as gaps.
 
 ## Try the demo
 
@@ -83,7 +85,7 @@ The demo includes 138 synthetic readings across 35 days. It leaves the after-lun
 
 Run `npm.cmd run db:doctor` from `server` or use the Compose command above. It creates a separate synthetic pair, `doctor@sweety.test` and `patient@sweety.test`, with independent random passwords. It only links two newly created accounts. An existing email is never promoted or assigned. Use two different browser profiles to view the patient and doctor at once. Tabs in one profile share the session.
 
-Sign in as the patient to edit a reading. As the doctor, choose the assigned patient and date to inspect all three reports and charts. Refresh to view the patient's latest changes. The doctor view is read-only. Public registration creates a patient. Doctor roles and assignments are managed on the server through `doctors` and `doctor_patients`.
+Sign in as the patient to edit a reading. As the doctor, choose the assigned patient and date to inspect all three reports and charts. When you return to the doctor tab, Sweety rechecks the session and assignments before refreshing the report. The selected date, chart filters and any still-assigned patient stay selected. The doctor view is read-only. Public registration creates a patient. Doctor roles and assignments are managed on the server through `doctors` and `doctor_patients`.
 
 | Doctor endpoint | Result |
 | --- | --- |
@@ -160,7 +162,7 @@ Use `node --test test/reports.test.js test/seed.test.js` from `server` to check 
 
 ## Notes
 
-- Dates use `YYYY-MM-DD`. The API uses India time (`Asia/Kolkata`) to reject future dates. Values must be whole numbers from 40 through 600 mg/dl.
+- Dates use `YYYY-MM-DD`. The API uses India time (`Asia/Kolkata`) to reject future dates. Values must be whole numbers from 40 through 600 mg/dL.
 - Each day allows one entry per slot in this order — `morning_fasting`, `after_breakfast`, `after_lunch`, `after_dinner`. PostgreSQL enforces uniqueness per user, date and slot even when two requests arrive together.
 - Email matching is case-insensitive. Passwords require at least 8 characters and at most 72 UTF-8 bytes. The API uses bcrypt with a cost of 12.
 - The session expires after 8 hours. The browser gets an HttpOnly cookie and PostgreSQL keeps a digest of the token. Logging out revokes that session.
