@@ -38,7 +38,7 @@ async function main() {
     worker = new Worker(queueName, async () => logReminders(pool), { connection });
     worker.on('error', onError);
     worker.on('failed', () => console.error('Reminder check failed.'));
-    worker.on('completed', (_job, count) => console.log(`Reminder check completed for ${count} patients.`));
+    worker.on('completed', (_job, count) => console.log(`Reminder check completed for ${count} patient${count === 1 ? '' : 's'}.`));
     await worker.waitUntilReady();
     console.log('Reminder worker ready. Daily check at 20:00 India time.');
     process.once('SIGINT', stop);
